@@ -1,0 +1,152 @@
+---
+# Rôle tests (CT-test) : ces tâches vérifient sans rien modifier
+# (sauf l'ajout d'une ligne de test dans la table des CDR).
+
+# --- Préparation de CT-test ----------------------------------------------------
+- name: Installer SIPp
+  ansible.builtin.import_tasks: sipp.yml
+
+- name: Créer les dossiers des tests
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0750"
+  loop:
+    - "{{ tests_dossier }}"
+    - "{{ tests_journaux }}"
+
+- name: Copier le certificat de la CA et le certificat client de SIPp
+  ansible.builtin.copy:
+    src: "{{ toip_pki_dir }}/{{ item.fichier }}"
+    dest: "{{ tests_dossier }}/{{ item.fichier }}"
+    owner: root
+    group: root
+    mode: "{{ item.mode }}"
+  loop:
+    - { fichier: ca.crt, mode: "0644" }
+    - { fichier: sipp.crt, mode: "0644" }
+    - { fichier: sipp.key, mode: "0600" }
+  loop_control:
+    label: "{{ item.fichier }}"
+
+- name: Copier le scénario d'appel SIPp
+  ansible.builtin.copy:
+    src: appel-test.xml
+    dest: "{{ tests_dossier }}/appel-test.xml"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Écrire les identifiants du compte de test (lus par SIPp)
+  ansible.builtin.template:
+    src: compte-test.csv.j2
+    dest: "{{ tests_dossier }}/compte-test.csv"
+    owner: root
+    group: root
+    mode: "0600"
+  diff: false        # contient un mot de passe
+
+# --- Test 1 : les postes sont déclarés dans Asterisk -------------------------
+- name: "Test 1 - Lire les postes déclarés dans Asterisk"
+  ansible.builtin.command: asterisk -rx "pjsip show endpoints"
+  register: tests_endpoints
+  delegate_to: ct-asterisk
+  changed_when: false
+
+- name: "Test 1 - Vérifier que chaque poste existe"
+  ansible.builtin.assert:
+    that:
+      - tests_endpoints.stdout is search('Endpoint:\s+' ~ item.numero ~ '[/\s]')
+    fail_msg: "Poste {{ item.numero }} absent d'Asterisk"
+    success_msg: "Poste {{ item.numero }} ({{ item.nom }}) déclaré"
+  loop: "{{ toip_postes }}"
+  loop_control:
+    label: "{{ item.numero }}"
+
+# --- Test 2 : certificat TLS -------------------------------------------------
+- name: "Test 2 - Vérifier le certificat TLS d'Asterisk (signé par notre CA)"
+  ansible.builtin.command: >-
+    openssl s_client -brief
+    -connect {{ hostvars['ct-asterisk']['ansible_host'] }}:{{ toip_sip_tls_port }}
+    -CAfile {{ tests_dossier }}/ca.crt
+    -verify_ip {{ hostvars['ct-asterisk']['ansible_host'] }}
+    -verify_return_error
+  args:
+    stdin: ""
+  register: tests_tls
+  changed_when: false
+
+# --- Test 3 : appel SIP chiffré avec SIPp ------------------------------------
+- name: "Test 3 - Choisir un identifiant unique pour cet appel de test"
+  ansible.builtin.set_fact:
+    tests_id: "test-{{ now(fmt='%Y%m%d%H%M%S') }}-{{ 99999 | random }}"
+
+- name: "Test 3 - Passer un appel SIP over TLS vers le numéro de test"
+  ansible.builtin.command:
+    argv:
+      - /usr/local/bin/sipp
+      - "{{ hostvars['ct-asterisk']['ansible_host'] }}:{{ toip_sip_tls_port }}"
+      - -t
+      - l1
+      - -i
+      - "{{ ansible_host }}"
+      - -sf
+      - "{{ tests_dossier }}/appel-test.xml"
+      - -inf
+      - "{{ tests_dossier }}/compte-test.csv"
+      - -s
+      - "{{ toip_test_extension }}"
+      - -key
+      - testid
+      - "{{ tests_id }}"
+      - -tls_cert
+      - "{{ tests_dossier }}/sipp.crt"
+      - -tls_key
+      - "{{ tests_dossier }}/sipp.key"
+      - -m
+      - "1"
+      - -timeout
+      - "{{ tests_sipp_timeout }}s"
+      - -timeout_error
+      - -trace_err
+      - -error_file
+      - "{{ tests_journaux }}/sipp-erreurs.log"
+      - -nostdin
+    chdir: "{{ tests_journaux }}"
+  register: tests_sipp
+  changed_when: false
+
+# --- Test 4 : l'appel est enregistré dans la base -----------------------------
+- name: "Test 4 - Chercher l'appel de test dans la base des CDR"
+  ansible.mariadb.mariadb_query:
+    login_unix_socket: /run/mysqld/mysqld.sock
+    login_db: "{{ toip_db_name }}"
+    query: >-
+      SELECT src, dst, disposition, billsec FROM cdr
+      WHERE userfield = %(id)s
+    named_args:
+      id: "{{ tests_id }}"
+  register: tests_cdr
+  delegate_to: ct-db
+  until: tests_cdr.query_result[0] | length > 0
+  retries: 10
+  delay: 2
+  changed_when: false
+
+- name: "Test 4 - Vérifier que l'appel a été décroché et enregistré"
+  ansible.builtin.assert:
+    that:
+      - tests_cdr.query_result[0][0]['disposition'] == 'ANSWERED'
+      - tests_cdr.query_result[0][0]['dst'] == toip_test_extension
+    fail_msg: "CDR inattendu : {{ tests_cdr.query_result[0] }}"
+    success_msg: "Appel {{ tests_id }} enregistré : {{ tests_cdr.query_result[0][0] }}"
+
+- name: Résumé de la recette
+  ansible.builtin.debug:
+    msg:
+      - "Test 1 OK : {{ toip_postes | length }} poste(s) déclaré(s) dans Asterisk"
+      - "Test 2 OK : certificat TLS valide ({{ tests_tls.stderr_lines | select('search', 'Protocol version') | first | default('TLS') }})"
+      - "Test 3 OK : appel SIP over TLS décroché (SIPp)"
+      - "Test 4 OK : appel {{ tests_id }} présent dans la table cdr ({{ tests_cdr.query_result[0][0]['billsec'] }} s)"

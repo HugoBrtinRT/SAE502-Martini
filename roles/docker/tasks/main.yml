@@ -1,0 +1,11 @@
+---
+# Rôle docker (VM-manager)
+#  1. installe et configure Docker Engine
+#  2. construit l'image des nœuds et démarre les 4 conteneurs avec Docker Compose
+
+- name: Installer et configurer Docker Engine
+  ansible.builtin.import_tasks: moteur.yml
+  when: docker_manage_engine | bool
+
+- name: Construire l'image et démarrer les conteneurs
+  ansible.builtin.import_tasks: conteneurs.yml

@@ -1,0 +1,25 @@
+# Généré par Ansible (rôle fail2ban) - ne pas modifier à la main
+# Ce fichier est lu après jail.conf et jail.d/*.conf : ses réglages l'emportent.
+
+[DEFAULT]
+# Pas de systemd dans le conteneur : on lit directement les fichiers journaux
+backend = auto
+# Le bannissement ajoute l'IP dans une table nftables dédiée (f2b-table)
+banaction = nftables-multiport
+banaction_allports = nftables-allports
+ignoreip = {{ fail2ban_ignoreip | join(' ') }}
+
+# SSH n'accepte que des clés et n'est joignable que depuis VM-manager
+# (pare-feu) : pas besoin de prison sshd.
+[sshd]
+enabled = false
+
+# Les seuils sont écrits ici et pas dans [DEFAULT] : jail.conf fixe déjà
+# maxretry = 10 dans sa section [asterisk], qui l'emporterait sur [DEFAULT].
+[asterisk]
+enabled = true
+port = {{ toip_sip_tls_port }}
+logpath = {{ fail2ban_asterisk_log }}
+maxretry = {{ fail2ban_maxretry }}
+findtime = {{ fail2ban_findtime }}
+bantime = {{ fail2ban_bantime }}

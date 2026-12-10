@@ -1,0 +1,60 @@
+; Généré par Ansible (rôle asterisk) depuis inventory/group_vars/all/postes.yml
+; Ne pas modifier à la main : modifier postes.yml puis lancer playbooks/poste.yml
+;
+; Pour chaque poste : un « endpoint » (le poste), un « auth » (son mot de passe)
+; et un « aor » (l'adresse où le joindre une fois enregistré).
+
+[poste-modele](!)
+type=endpoint
+context=postes
+disallow=all
+allow={{ asterisk_codecs | join(',') }}
+direct_media=no
+rtp_symmetric=yes
+force_rport=yes
+rewrite_contact=yes
+{% for poste in toip_postes %}
+
+; ===== {{ poste.numero }} : {{ poste.nom }} =====
+[{{ poste.numero }}](poste-modele)
+auth={{ poste.numero }}-auth
+aors={{ poste.numero }}
+callerid="{{ poste.nom }}" <{{ poste.numero }}>
+
+[{{ poste.numero }}-auth]
+type=auth
+auth_type=userpass
+username={{ poste.numero }}
+password={{ lookup('ansible.builtin.password', toip_credentials_dir ~ '/poste_' ~ poste.numero ~ ' length=20 chars=ascii_letters,digits') }}
+
+[{{ poste.numero }}]
+type=aor
+max_contacts=1
+remove_existing=yes
+qualify_frequency=60
+{% endfor %}
+
+; ===== Compte de test automatique (utilisé uniquement par SIPp sur CT-test) =====
+; Il ne peut joindre que le numéro de test, et seulement depuis l'IP de CT-test.
+[{{ toip_test_account }}]
+type=endpoint
+context=tests
+disallow=all
+allow=ulaw
+auth={{ toip_test_account }}-auth
+aors={{ toip_test_account }}
+callerid="Test automatique" <test>
+deny=0.0.0.0/0.0.0.0
+permit={{ hostvars['ct-test']['ansible_host'] }}/255.255.255.255
+direct_media=no
+rtp_symmetric=yes
+
+[{{ toip_test_account }}-auth]
+type=auth
+auth_type=userpass
+username={{ toip_test_account }}
+password={{ toip_test_password }}
+
+[{{ toip_test_account }}]
+type=aor
+max_contacts=1

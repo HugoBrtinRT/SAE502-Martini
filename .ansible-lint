@@ -1,0 +1,6 @@
+---
+# Contrôle qualité du code Ansible :  pip install ansible-lint  puis  ansible-lint
+profile: production
+exclude_paths:
+  - docs/
+  - inventory/group_vars/all/vault.yml

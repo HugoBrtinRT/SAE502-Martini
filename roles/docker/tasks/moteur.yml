@@ -1,0 +1,67 @@
+---
+- name: Vérifier que la VM est sous Debian ou Ubuntu
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['distribution'] in ['Debian', 'Ubuntu']
+    fail_msg: "Le rôle docker ne gère que Debian et Ubuntu (système détecté : {{ ansible_facts['distribution'] }})."
+    quiet: true
+
+- name: Installer les prérequis du dépôt Docker
+  ansible.builtin.apt:
+    name:
+      - ca-certificates
+      - curl
+      - python3-debian
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Ajouter le dépôt officiel Docker
+  ansible.builtin.deb822_repository:
+    name: docker
+    types: [deb]
+    uris: "https://download.docker.com/linux/{{ ansible_facts['distribution'] | lower }}"
+    suites: ["{{ ansible_facts['distribution_release'] }}"]
+    components: [stable]
+    architectures: ["{{ 'arm64' if ansible_facts['architecture'] == 'aarch64' else 'amd64' }}"]
+    signed_by: "https://download.docker.com/linux/{{ ansible_facts['distribution'] | lower }}/gpg"
+    state: present
+
+# update_cache sans délai : la liste doit contenir le dépôt qu'on vient d'ajouter
+- name: Installer Docker Engine, Buildx et Docker Compose
+  ansible.builtin.apt:
+    name: "{{ docker_packages }}"
+    state: present
+    update_cache: true
+
+- name: Charger les modules noyau utilisés par nftables dans les conteneurs
+  community.general.modprobe:
+    name: "{{ item }}"
+    state: present
+    persistent: present
+  loop: "{{ docker_kernel_modules }}"
+
+- name: Configurer le démon Docker
+  ansible.builtin.template:
+    src: daemon.json.j2
+    dest: /etc/docker/daemon.json
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Redémarrer Docker
+
+- name: Démarrer Docker et l'activer au démarrage de la VM
+  ansible.builtin.service:
+    name: docker
+    state: started
+    enabled: true
+
+- name: Autoriser l'administrateur à utiliser docker sans sudo
+  ansible.builtin.user:
+    name: "{{ item }}"
+    groups: docker
+    append: true
+  loop: "{{ docker_admin_users }}"
+
+- name: Appliquer tout de suite la configuration du démon
+  ansible.builtin.meta: flush_handlers

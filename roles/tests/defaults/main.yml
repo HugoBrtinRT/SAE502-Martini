@@ -1,0 +1,25 @@
+---
+# Rôle tests (CT-test) : recette automatique de bout en bout.
+#   1. chaque poste est déclaré dans Asterisk
+#   2. le certificat TLS d'Asterisk est valide (signé par notre CA)
+#   3. un vrai appel SIP chiffré est passé avec SIPp et décroché
+#   4. cet appel apparaît bien dans la base des CDR sur CT-db
+
+tests_dossier: /etc/toip-tests
+tests_journaux: /var/log/toip-tests
+tests_sipp_timeout: 30
+
+# SIPp est compilé depuis les sources avec OpenSSL : le paquet sip-tester
+# d'Ubuntu 24.04 (compilé avec wolfSSL) n'arrive pas à établir de connexion TLS.
+tests_sipp_version: "3.7.3"
+tests_sipp_url: "https://github.com/SIPp/sipp/releases/download/v{{ tests_sipp_version }}/sipp-{{ tests_sipp_version }}.tar.gz"
+tests_sipp_sha256: f7cf9ced5e2915c6aa8d88b48a32869ce5bc1f23b0b8da0de4df928db4925bf7
+tests_sipp_sources: /usr/local/src
+tests_paquets_compilation:
+  - g++
+  - make
+  - cmake
+  - pkg-config
+  - libssl-dev
+  - libncurses-dev
+  - openssl

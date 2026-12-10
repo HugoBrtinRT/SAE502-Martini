@@ -1,0 +1,38 @@
+---
+# CT-backup : reçoit les archives, ne peut rien envoyer ni supprimer chez les sources
+
+- name: Installer cron et rsync
+  ansible.builtin.import_tasks: cron.yml
+
+- name: Créer le compte de dépôt des sauvegardes (sans mot de passe)
+  ansible.builtin.user:
+    name: "{{ backup_compte }}"
+    shell: /bin/sh
+    create_home: true
+    password_lock: true
+
+- name: Protéger le dossier des sauvegardes
+  ansible.builtin.file:
+    path: "{{ backup_dossier_serveur }}"
+    state: directory
+    owner: root
+    group: "{{ backup_compte }}"
+    mode: "0750"
+
+- name: Créer un dossier par source (CT-asterisk, CT-db)
+  ansible.builtin.file:
+    path: "{{ backup_dossier_serveur }}/{{ item }}"
+    state: directory
+    owner: "{{ backup_compte }}"
+    group: "{{ backup_compte }}"
+    mode: "0750"
+  loop: "{{ groups['conteneurs'] | difference(groups['backup'] + groups['test']) }}"
+
+- name: Planifier la purge des sauvegardes trop anciennes
+  ansible.builtin.cron:
+    name: "Purge des sauvegardes ToIP de plus de {{ backup_retention_jours }} jours"
+    cron_file: toip-purge
+    user: root
+    hour: "4"
+    minute: "0"
+    job: "find {{ backup_dossier_serveur }} -type f -name '*.gz' -mtime +{{ backup_retention_jours }} -delete"

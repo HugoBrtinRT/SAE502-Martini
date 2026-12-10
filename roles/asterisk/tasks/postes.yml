@@ -1,0 +1,64 @@
+---
+# Postes téléphoniques : tout est généré depuis inventory/group_vars/all/postes.yml
+# Ce fichier est aussi utilisé seul par playbooks/poste.yml.
+
+- name: Vérifier que la liste des postes n'est pas vide et sans doublon
+  ansible.builtin.assert:
+    that:
+      - toip_postes | length > 0
+      - toip_postes | map(attribute='numero') | map('string') | unique | list | length == toip_postes | length
+    fail_msg: "postes.yml : la liste est vide ou un numéro apparaît deux fois."
+    quiet: true
+
+- name: Vérifier chaque poste (numéro à 4 chiffres, nom renseigné)
+  ansible.builtin.assert:
+    that:
+      - item.numero | string is match('^[1-9][0-9]{3}$')
+      - item.numero | string not in [toip_echo_extension, toip_test_extension]
+      - item.nom | default('') | string | length > 0
+    fail_msg: "postes.yml : poste invalide {{ item }} (numéro de 1000 à 9999, nom obligatoire)."
+    quiet: true
+  loop: "{{ toip_postes }}"
+  loop_control:
+    label: "{{ item.numero | default('?') }}"
+
+- name: Générer les comptes SIP des postes (pjsip_postes.conf)
+  ansible.builtin.template:
+    src: pjsip_postes.conf.j2
+    dest: /etc/asterisk/pjsip_postes.conf
+    owner: root
+    group: asterisk
+    mode: "0640"
+  diff: false        # le fichier contient des mots de passe
+  notify: Recharger Asterisk
+
+- name: Générer le plan de numérotation (extensions.conf)
+  ansible.builtin.template:
+    src: extensions.conf.j2
+    dest: /etc/asterisk/extensions.conf
+    owner: root
+    group: asterisk
+    mode: "0640"
+  notify: Recharger Asterisk
+
+# Ménage côté VM-manager : on ne garde pas le mot de passe d'un poste supprimé
+- name: Lister les mots de passe de postes enregistrés sur VM-manager
+  ansible.builtin.find:
+    paths: "{{ toip_credentials_dir }}"
+    patterns: "poste_*"
+  register: asterisk_fichiers_postes
+  delegate_to: localhost
+  become: false
+  run_once: true
+
+- name: Supprimer les mots de passe des postes retirés de la liste
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: absent
+  loop: "{{ asterisk_fichiers_postes.files }}"
+  loop_control:
+    label: "{{ item.path | basename }}"
+  when: (item.path | basename | regex_replace('^poste_', '')) not in (toip_postes | map(attribute='numero') | map('string') | list)
+  delegate_to: localhost
+  become: false
+  run_once: true

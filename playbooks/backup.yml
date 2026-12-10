@@ -1,0 +1,51 @@
+---
+# ==========================================================================
+#  SAUVEGARDE À LA DEMANDE (en plus de la sauvegarde automatique de 2 h 30)
+#      ansible-playbook playbooks/backup.yml
+# ==========================================================================
+
+- name: Lancer une sauvegarde immédiate de CT-asterisk et CT-db
+  hosts: asterisk:db
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Exécuter le script de sauvegarde
+      ansible.builtin.command: /usr/local/sbin/toip-backup
+      register: sauvegarde_resultat
+      changed_when: true
+
+    - name: Afficher le résultat
+      ansible.builtin.debug:
+        msg: "{{ sauvegarde_resultat.stdout }}"
+
+- name: Vérifier les sauvegardes reçues par CT-backup
+  hosts: backup
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Chercher les archives de moins de 10 minutes
+      ansible.builtin.find:
+        paths: /srv/backups
+        patterns: "*.gz"
+        recurse: true
+        age: -10m
+      register: sauvegarde_recentes
+
+    - name: Vérifier qu'une archive récente existe pour chaque source
+      ansible.builtin.assert:
+        that:
+          - sauvegarde_recentes.files | selectattr('path', 'search', '/' ~ item ~ '/') | list | length > 0
+        fail_msg: "Aucune sauvegarde récente de {{ item }} sur CT-backup"
+        success_msg: "Sauvegarde récente de {{ item }} présente sur CT-backup"
+      loop:
+        - ct-asterisk
+        - ct-db
+
+    - name: Lister le contenu du stockage des sauvegardes
+      ansible.builtin.command: ls -lhR /srv/backups
+      register: sauvegarde_liste
+      changed_when: false
+
+    - name: Afficher le contenu
+      ansible.builtin.debug:
+        var: sauvegarde_liste.stdout_lines

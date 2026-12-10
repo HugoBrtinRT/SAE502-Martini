@@ -1,0 +1,13 @@
+---
+# CT-backup reçoit les sauvegardes de CT-asterisk et CT-db par rsync sur SSH,
+# avec le compte dédié « toipbackup ».
+common_ssh_extra_users:
+  - toipbackup
+
+common_firewall_rules:
+  - proto: tcp
+    port: "22"
+    sources:
+      - "{{ hostvars['ct-asterisk']['ansible_host'] }}"
+      - "{{ hostvars['ct-db']['ansible_host'] }}"
+    comment: "Depot des sauvegardes (rsync sur SSH)"

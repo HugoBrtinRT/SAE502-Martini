@@ -1,0 +1,26 @@
+---
+# Rôle pki : autorité de certification (CA) interne et certificats TLS.
+# Tout est rangé dans ~/.toip/pki sur VM-manager (hors du dépôt Git).
+
+pki_ca_common_name: "ToIP PME - CA interne"
+pki_ca_validite: "+3650d"          # 10 ans
+pki_certificat_validite: "+825d"   # environ 2 ans
+
+# Certificats signés par la CA
+pki_certificats:
+  # Certificat serveur d'Asterisk (SIP over TLS). Il doit contenir toutes les
+  # adresses par lesquelles on joint Asterisk, dont l'IP de la VM.
+  - nom: asterisk
+    common_name: ct-asterisk
+    subject_alt_name:
+      - "DNS:ct-asterisk"
+      - "IP:{{ hostvars['ct-asterisk']['ansible_host'] }}"
+      - "IP:{{ toip_external_ip }}"
+    usage: serverAuth
+  # Certificat client utilisé par SIPp (CT-test) pour la connexion TLS
+  - nom: sipp
+    common_name: ct-test
+    subject_alt_name:
+      - "DNS:ct-test"
+      - "IP:{{ hostvars['ct-test']['ansible_host'] }}"
+    usage: clientAuth

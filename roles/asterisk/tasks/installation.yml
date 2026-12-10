@@ -1,0 +1,45 @@
+---
+- name: Installer Asterisk, ses modules et le pilote ODBC MariaDB
+  ansible.builtin.apt:
+    name: "{{ asterisk_packages }}"
+    state: present
+    install_recommends: false
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Créer le dossier d'exécution d'Asterisk (socket de contrôle)
+  ansible.builtin.file:
+    path: /var/run/asterisk
+    state: directory
+    owner: asterisk
+    group: asterisk
+    mode: "0755"
+
+- name: Créer le dossier des certificats TLS
+  ansible.builtin.file:
+    path: /etc/asterisk/keys
+    state: directory
+    owner: root
+    group: asterisk
+    mode: "0750"
+
+- name: Copier le certificat de la CA et le certificat d'Asterisk
+  ansible.builtin.copy:
+    src: "{{ toip_pki_dir }}/{{ item }}"
+    dest: "/etc/asterisk/keys/{{ item }}"
+    owner: root
+    group: asterisk
+    mode: "0644"
+  loop:
+    - ca.crt
+    - asterisk.crt
+  notify: Redémarrer Asterisk
+
+- name: Copier la clé privée d'Asterisk (lisible par Asterisk seulement)
+  ansible.builtin.copy:
+    src: "{{ toip_pki_dir }}/asterisk.key"
+    dest: /etc/asterisk/keys/asterisk.key
+    owner: root
+    group: asterisk
+    mode: "0640"
+  notify: Redémarrer Asterisk

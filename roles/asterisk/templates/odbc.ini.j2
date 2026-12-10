@@ -1,0 +1,9 @@
+# Généré par Ansible (rôle asterisk) - ne pas modifier à la main
+# Source de données « toip » : base des appels sur CT-db
+# (identifiant et mot de passe dans /etc/asterisk/res_odbc.conf)
+[toip]
+Description = Base des appels ToIP (MariaDB sur CT-db)
+Driver      = MariaDB Unicode
+Server      = {{ hostvars['ct-db']['ansible_host'] }}
+Port        = 3306
+Database    = {{ toip_db_name }}

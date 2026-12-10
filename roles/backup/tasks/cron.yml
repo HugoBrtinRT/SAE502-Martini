@@ -1,0 +1,39 @@
+---
+# cron et rsync, communs au serveur et aux sources de sauvegarde
+
+- name: Installer cron et rsync
+  ansible.builtin.apt:
+    name:
+      - cron
+      - rsync
+    state: present
+    install_recommends: false
+    update_cache: true
+    cache_valid_time: 3600
+
+# Dans un conteneur, pam_loginuid échoue (pas de droits d'audit) :
+# en « required », cron refuserait de lancer les tâches planifiées.
+- name: Rendre pam_loginuid facultatif pour cron (conteneur)
+  ansible.builtin.replace:
+    path: /etc/pam.d/cron
+    regexp: '^(session\s+)required(\s+pam_loginuid\.so)'
+    replace: '\1optional\2'
+
+- name: Déclarer cron auprès de supervisord
+  ansible.builtin.copy:
+    src: cron-supervisor.conf
+    dest: /etc/supervisor/conf.d/cron.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Redémarrer cron
+
+- name: Ajouter cron à supervisord
+  community.general.supervisorctl:
+    name: cron
+    state: present
+
+- name: S'assurer que cron tourne
+  community.general.supervisorctl:
+    name: cron
+    state: started

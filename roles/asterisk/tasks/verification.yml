@@ -1,0 +1,49 @@
+---
+# Contrôles après déploiement : ils ne modifient rien (changed_when: false)
+
+- name: Attendre qu'Asterisk ait fini de démarrer
+  ansible.builtin.command: asterisk -rx "core waitfullybooted"
+  register: asterisk_demarrage
+  until: asterisk_demarrage.rc == 0
+  retries: 15
+  delay: 2
+  changed_when: false
+  check_mode: false   # lecture seule : exécuté même en mode --check
+
+- name: Lire l'état des transports SIP
+  ansible.builtin.command: asterisk -rx "pjsip show transports"
+  register: asterisk_transports
+  changed_when: false
+  check_mode: false   # lecture seule : exécuté même en mode --check
+
+- name: Vérifier que le transport TLS est actif
+  ansible.builtin.assert:
+    that:
+      - "'transport-tls' in asterisk_transports.stdout"
+    fail_msg: "Le transport SIP TLS n'est pas chargé : voir /var/log/asterisk/messages.log"
+    quiet: true
+
+- name: Lire l'état de la connexion à la base des appels
+  ansible.builtin.command: asterisk -rx "odbc show toip"
+  register: asterisk_odbc
+  until: asterisk_odbc.stdout is search('active connections:\s+[1-9]')
+  retries: 10
+  delay: 3
+  changed_when: false
+  check_mode: false   # lecture seule : exécuté même en mode --check
+
+- name: Lire la liste des postes déclarés
+  ansible.builtin.command: asterisk -rx "pjsip show endpoints"
+  register: asterisk_endpoints
+  changed_when: false
+  check_mode: false   # lecture seule : exécuté même en mode --check
+
+- name: Vérifier que chaque poste est déclaré dans Asterisk
+  ansible.builtin.assert:
+    that:
+      - asterisk_endpoints.stdout is search('Endpoint:\s+' ~ item.numero ~ '[/\s]')
+    fail_msg: "Le poste {{ item.numero }} n'apparaît pas dans « pjsip show endpoints »."
+    quiet: true
+  loop: "{{ toip_postes }}"
+  loop_control:
+    label: "{{ item.numero }}"

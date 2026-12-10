@@ -1,0 +1,48 @@
+---
+# ==========================================================================
+#  AJOUTER / SUPPRIMER UN POSTE
+#
+#  1. Modifier inventory/group_vars/all/postes.yml
+#  2. Lancer :  ansible-playbook playbooks/poste.yml
+#
+#  Seuls les comptes SIP et le plan de numérotation sont regénérés, puis
+#  Asterisk recharge sa configuration à chaud : les appels en cours
+#  ne sont pas coupés.
+# ==========================================================================
+
+- name: Mettre à jour les postes téléphoniques sur CT-asterisk
+  hosts: asterisk
+  become: true
+  tasks:
+    - name: Regénérer les comptes SIP et le plan de numérotation
+      ansible.builtin.import_role:
+        name: asterisk
+        tasks_from: postes.yml
+
+    - name: Recharger Asterisk maintenant si un fichier a changé
+      ansible.builtin.meta: flush_handlers
+
+    - name: Lire la liste des postes déclarés dans Asterisk
+      ansible.builtin.command: asterisk -rx "pjsip show endpoints"
+      register: poste_endpoints
+      changed_when: false
+      check_mode: false   # lecture seule : exécuté même en mode --check
+
+    - name: Vérifier que chaque poste de postes.yml est déclaré
+      ansible.builtin.assert:
+        that:
+          - poste_endpoints.stdout is search('Endpoint:\s+' ~ item.numero ~ '[/\s]')
+        fail_msg: "Le poste {{ item.numero }} n'est pas déclaré dans Asterisk"
+        quiet: true
+      loop: "{{ toip_postes }}"
+      loop_control:
+        label: "{{ item.numero }}"
+
+    - name: Afficher les postes et l'emplacement de leur mot de passe SIP
+      ansible.builtin.debug:
+        msg: >-
+          {{ item.numero }} ({{ item.nom }}) - mot de passe :
+          cat {{ toip_credentials_dir }}/poste_{{ item.numero }}
+      loop: "{{ toip_postes }}"
+      loop_control:
+        label: "{{ item.numero }}"

@@ -1,0 +1,47 @@
+---
+# Variables globales du projet ToIP, lues par tous les rôles.
+
+# --- Réseau Docker ---------------------------------------------------------
+toip_network_name: infra_toip
+toip_network_subnet: 172.20.52.0/24
+# Adresse de VM-manager sur ce réseau : c'est d'elle que vient Ansible (SSH)
+toip_network_gateway: 172.20.52.1
+
+# --- Adresse de la VM vue par les softphones --------------------------------
+# Par défaut : l'adresse IP principale de la VM (carte réseau en « accès par pont »).
+# Elle est écrite dans le certificat TLS et annoncée par Asterisk dans le SDP.
+# À remplacer par une adresse fixe si la VM a plusieurs cartes réseau.
+toip_external_ip: "{{ hostvars['vm-manager']['ansible_facts']['default_ipv4']['address'] | default('') }}"
+
+# --- Téléphonie ----------------------------------------------------------------
+toip_sip_tls_port: 5061
+# Secours : ouvrir aussi SIP non chiffré en UDP (si un softphone refuse le TLS).
+# Désactivé par défaut ; si on l'active, relancer site.yml en entier.
+toip_sip_udp_enabled: false
+toip_sip_udp_port: 5060
+toip_rtp_port_start: 10000
+toip_rtp_port_end: 10100
+toip_timezone: Europe/Paris
+
+# Numéros spéciaux du plan de numérotation
+toip_echo_extension: "600"     # test d'écho, à composer depuis un softphone
+toip_test_extension: "601"     # réservé au test automatique (SIPp)
+toip_test_account: toip-test   # compte SIP utilisé uniquement par CT-test
+
+# Base de données des appels (sur CT-db) et compte SQL utilisé par Asterisk
+toip_db_name: toip
+toip_db_asterisk_user: asterisk
+
+# --- Fichiers locaux sur VM-manager (jamais dans le dépôt Git) -------------
+toip_local_dir: "{{ lookup('ansible.builtin.env', 'HOME') }}/.toip"
+toip_ssh_key: "{{ toip_local_dir }}/ssh/id_ed25519"
+toip_pki_dir: "{{ toip_local_dir }}/pki"
+# Mots de passe SIP générés automatiquement (un fichier par poste)
+toip_credentials_dir: "{{ toip_local_dir }}/postes"
+
+# Mot de passe du compte de test : généré au premier usage puis réutilisé
+toip_test_password: "{{ lookup('ansible.builtin.password', toip_credentials_dir ~ '/compte_' ~ toip_test_account ~ ' length=24 chars=ascii_letters,digits') }}"
+
+# --- Secrets : valeurs stockées chiffrées dans vault.yml (Ansible Vault) -------
+toip_db_asterisk_password: "{{ vault_db_asterisk_password }}"
+toip_pki_ca_passphrase: "{{ vault_pki_ca_passphrase }}"

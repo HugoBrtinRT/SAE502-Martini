@@ -1,0 +1,40 @@
+---
+# ==========================================================================
+#  RETOUR À L'ÉTAT INITIAL (avant une démonstration)
+#
+#  Supprime les 4 conteneurs : il ne reste que la VM, Docker et l'image.
+#      ansible-playbook playbooks/reset.yml -K -e confirmer=oui
+#
+#  Ajouter -e supprimer_donnees=true pour effacer aussi les volumes
+#  (base des appels et sauvegardes) : repart vraiment de zéro.
+#  Ensuite, tout se redéploie avec : ansible-playbook playbooks/site.yml -K
+# ==========================================================================
+
+- name: Supprimer les conteneurs du projet
+  hosts: manager
+  become: true
+  gather_facts: false
+  vars_files:
+    - ../roles/docker/defaults/main.yml   # pour docker_project_dir
+  vars:
+    confirmer: non
+    supprimer_donnees: false
+  tasks:
+    - name: Exiger une confirmation explicite
+      ansible.builtin.assert:
+        that:
+          - confirmer == 'oui'
+        fail_msg: "Action destructive : relancer avec -e confirmer=oui"
+        quiet: true
+
+    - name: Arrêter et supprimer les conteneurs (Docker Compose)
+      community.docker.docker_compose_v2:
+        project_src: "{{ docker_project_dir }}"
+        state: absent
+        remove_volumes: "{{ supprimer_donnees | bool }}"
+
+    - name: Afficher l'état final
+      ansible.builtin.debug:
+        msg: >-
+          Conteneurs supprimés{{ ' ainsi que les volumes (données effacées)' if supprimer_donnees | bool else ' (volumes de données conservés)' }}.
+          Redéployer avec : ansible-playbook playbooks/site.yml -K

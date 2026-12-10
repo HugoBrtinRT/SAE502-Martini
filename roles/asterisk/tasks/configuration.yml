@@ -1,0 +1,49 @@
+---
+# Fichiers lus seulement au démarrage d'Asterisk : un changement => redémarrage
+- name: Générer la liste des modules chargés (modules.conf)
+  ansible.builtin.template:
+    src: modules.conf.j2
+    dest: /etc/asterisk/modules.conf
+    owner: root
+    group: asterisk
+    mode: "0640"
+  notify: Redémarrer Asterisk
+
+- name: Générer le transport SIP chiffré TLS (pjsip.conf)
+  ansible.builtin.template:
+    src: pjsip.conf.j2
+    dest: /etc/asterisk/pjsip.conf
+    owner: root
+    group: asterisk
+    mode: "0640"
+  notify: Redémarrer Asterisk
+
+# Fichiers rechargeables à chaud (sans couper les appels en cours)
+- name: Générer les fichiers de configuration rechargeables
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "/etc/asterisk/{{ item }}"
+    owner: root
+    group: asterisk
+    mode: "0640"
+  loop: "{{ asterisk_configs_rechargeables }}"
+  notify: Recharger Asterisk
+
+# Connexion ODBC vers MariaDB (CT-db) pour l'enregistrement des appels
+- name: Déclarer le pilote ODBC MariaDB (odbcinst.ini)
+  ansible.builtin.template:
+    src: odbcinst.ini.j2
+    dest: /etc/odbcinst.ini
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Recharger Asterisk
+
+- name: Déclarer la source de données de la base des appels (odbc.ini)
+  ansible.builtin.template:
+    src: odbc.ini.j2
+    dest: /etc/odbc.ini
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Recharger Asterisk

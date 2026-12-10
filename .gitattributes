@@ -1,0 +1,4 @@
+# Fins de ligne Linux (LF) pour tous les fichiers texte, même si le dépôt est
+# modifié depuis Windows : un script ou un YAML en CRLF casserait le déploiement.
+* text=auto eol=lf
+*.sh text eol=lf

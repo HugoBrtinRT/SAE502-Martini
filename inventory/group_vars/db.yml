@@ -1,0 +1,8 @@
+---
+# Pare-feu de CT-db : MariaDB n'accepte que CT-asterisk (écriture des CDR).
+common_firewall_rules:
+  - proto: tcp
+    port: "3306"
+    sources:
+      - "{{ hostvars['ct-asterisk']['ansible_host'] }}"
+    comment: "MariaDB pour Asterisk uniquement"

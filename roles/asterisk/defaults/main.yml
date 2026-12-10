@@ -1,0 +1,90 @@
+---
+# Rôle asterisk (CT-asterisk) : serveur de téléphonie.
+
+asterisk_packages:
+  - asterisk
+  - asterisk-modules
+  - asterisk-core-sounds-en-gsm   # messages vocaux (test d'écho)
+  - asterisk-moh-opsound-gsm      # musique d'attente (appel mis en attente)
+  - unixodbc                      # accès ODBC à MariaDB pour les CDR
+  - odbc-mariadb
+
+# Codecs proposés aux postes, par ordre de préférence
+asterisk_codecs:
+  - g722
+  - alaw
+  - ulaw
+
+# Temps de sonnerie avant abandon d'un appel (secondes)
+asterisk_duree_sonnerie: 20
+
+# Version minimale de TLS pour la signalisation SIP
+asterisk_tls_method: tlsv1_2
+
+# Modules non chargés : anciens pilotes de canaux et moteurs inutiles ici.
+# Moins de modules = moins de ports ouverts et de surface d'attaque.
+asterisk_modules_desactives:
+  - chan_sip.so          # ancien pilote SIP, remplacé par PJSIP
+  - chan_iax2.so
+  - chan_mgcp.so
+  - chan_skinny.so
+  - chan_unistim.so
+  - chan_motif.so
+  - chan_mobile.so
+  - chan_alsa.so
+  - chan_console.so
+  - chan_oss.so
+  - res_xmpp.so
+  - pbx_ael.so           # plan de numérotation en AEL : non utilisé
+  - pbx_lua.so           # plan de numérotation en Lua : non utilisé
+  - pbx_dundi.so
+  - app_macro.so         # obsolète (remplacé par GoSub)
+  - app_voicemail_odbc.so   # variantes de messagerie en conflit avec app_voicemail
+  - app_voicemail_imap.so
+  - res_adsi.so
+  - app_adsiprog.so
+  - app_getcpeid.so
+  # Stockage des CDR/CEL : on utilise uniquement cdr_adaptive_odbc (+ CSV de secours)
+  - cdr_odbc.so
+  - cdr_custom.so
+  - cdr_manager.so
+  - cdr_sqlite3_custom.so
+  - cdr_pgsql.so
+  - cdr_tds.so
+  - cdr_radius.so
+  - cdr_beanstalkd.so
+  - cel_odbc.so
+  - cel_custom.so
+  - cel_manager.so
+  - cel_sqlite3_custom.so
+  - cel_pgsql.so
+  - cel_tds.so
+  - cel_radius.so
+  - cel_beanstalkd.so
+  # Configuration « temps réel » en base : non utilisée
+  - res_config_odbc.so
+  - res_config_sqlite3.so
+  - res_config_pgsql.so
+  - res_config_ldap.so
+  - res_config_mysql.so
+  # Divers non utilisés (géolocalisation, supervision HEP, provisionnement)
+  - res_pjsip_geolocation.so
+  - res_geolocation.so
+  - res_hep.so
+  - res_hep_pjsip.so
+  - res_hep_rtcp.so
+  - res_phoneprov.so
+  - res_pjsip_phoneprov_provider.so
+
+# Fichiers de configuration qui n'ont besoin que d'un rechargement à chaud
+asterisk_configs_rechargeables:
+  - logger.conf
+  - rtp.conf
+  - cdr.conf
+  - cdr_adaptive_odbc.conf
+  - res_odbc.conf
+  - manager.conf
+  - ari.conf
+
+# Chemin du pilote ODBC MariaDB (dépend de l'architecture du processeur)
+asterisk_odbc_driver: "/usr/lib/{{ ansible_facts['architecture'] }}-linux-gnu/odbc/libmaodbc.so"

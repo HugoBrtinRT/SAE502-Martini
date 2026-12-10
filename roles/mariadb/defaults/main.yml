@@ -1,0 +1,27 @@
+---
+# Rôle mariadb (CT-db) : base des appels (CDR) écrite par Asterisk.
+
+mariadb_packages:
+  - mariadb-server
+  - mariadb-client
+  - python3-pymysql   # utilisé par les modules Ansible ansible.mariadb
+
+# UID/GID fixes pour l'utilisateur mysql : les fichiers du volume db_data
+# restent lisibles même si le conteneur est recréé.
+mariadb_uid: 950
+
+mariadb_socket: /run/mysqld/mysqld.sock
+
+# MariaDB écoute sur le réseau Docker ; le pare-feu et les droits SQL
+# limitent l'accès à CT-asterisk.
+mariadb_bind_address: "0.0.0.0"
+
+# Compte utilisé par Asterisk : il ne peut qu'ajouter et lire des CDR
+mariadb_asterisk_user: "{{ toip_db_asterisk_user }}"
+mariadb_asterisk_host: "{{ hostvars['ct-asterisk']['ansible_host'] }}"
+mariadb_asterisk_privileges: "{{ toip_db_name }}.cdr:INSERT,SELECT"
+
+# Compte utilisé par la sauvegarde : lecture seule, authentifié par le système
+# (plugin unix_socket, donc aucun mot de passe stocké)
+mariadb_backup_user: backup
+mariadb_backup_privileges: "{{ toip_db_name }}.*:SELECT,LOCK TABLES,SHOW VIEW,TRIGGER,EVENT"

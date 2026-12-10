@@ -1,0 +1,10 @@
+; Généré par Ansible (rôle asterisk) - ne pas modifier à la main
+; Connexion à la base des appels sur CT-db (mot de passe issu d'Ansible Vault)
+[toip]
+enabled => yes
+dsn => toip
+username => {{ toip_db_asterisk_user }}
+password => {{ toip_db_asterisk_password }}
+pre-connect => yes
+max_connections => 5
+sanitysql => select 1

@@ -1,0 +1,14 @@
+---
+# Rôle backup (CT-backup, CT-asterisk, CT-db)
+#   serveur.yml : CT-backup (compte de dépôt, dossiers, purge automatique)
+#   client.yml  : CT-asterisk et CT-db (script, clé SSH dédiée, cron)
+# Ansible exécute les tâches dans l'ordre pour tous les hôtes : le serveur est
+# donc prêt avant que les sources y déposent leur clé SSH.
+
+- name: Préparer le serveur de sauvegarde
+  ansible.builtin.include_tasks: serveur.yml
+  when: inventory_hostname in groups['backup']
+
+- name: Préparer les sources de sauvegarde
+  ansible.builtin.include_tasks: client.yml
+  when: inventory_hostname not in groups['backup']

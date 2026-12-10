@@ -1,0 +1,5 @@
+# Versions figées d'Ansible (installées dans ~/.venvs/toip par scripts/bootstrap.sh)
+# Le paquet « ansible » inclut les collections utilisées :
+# community.docker, community.crypto, ansible.mariadb, community.general, ansible.posix
+ansible==14.6.0
+ansible-core==2.21.7

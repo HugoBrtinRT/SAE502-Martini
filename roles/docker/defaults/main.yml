@@ -1,0 +1,31 @@
+---
+# Rôle docker : moteur Docker sur VM-manager, image des nœuds et conteneurs.
+
+# Installer/configurer Docker Engine (dépôt officiel Docker).
+# Mettre à false si Docker est déjà installé autrement sur la machine.
+docker_manage_engine: true
+
+# Paquets du dépôt officiel Docker
+docker_packages:
+  - docker-ce
+  - docker-ce-cli
+  - containerd.io
+  - docker-buildx-plugin
+  - docker-compose-plugin
+
+# Utilisateurs autorisés à lancer « docker » sans sudo (pratique pour la démo).
+# Attention : le groupe docker donne des droits équivalents à root sur la VM.
+docker_admin_users: "{{ [lookup('ansible.builtin.env', 'USER')] | reject('in', ['', 'root']) | list }}"
+
+# Modules noyau nécessaires au pare-feu nftables des conteneurs et à fail2ban
+docker_kernel_modules:
+  - nf_conntrack
+  - nft_ct
+  - nft_reject_inet
+
+# Dossier du projet Docker Compose sur la VM
+docker_project_dir: /opt/toip
+
+# Image commune aux 4 conteneurs (construite localement)
+docker_node_image: toip/node
+docker_node_image_tag: "1.0"

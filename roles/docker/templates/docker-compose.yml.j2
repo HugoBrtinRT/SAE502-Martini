@@ -1,0 +1,78 @@
+# Fichier généré par Ansible (rôle docker, modèle docker-compose.yml.j2).
+# Ne pas modifier à la main : changer les variables puis relancer site.yml.
+name: toip
+
+# Réglages communs aux 4 conteneurs
+x-noeud: &noeud
+  image: "{{ docker_node_image }}:{{ docker_node_image_tag }}"
+  pull_policy: never          # image construite localement par Ansible
+  restart: unless-stopped
+  cap_add:
+    - NET_ADMIN               # pare-feu nftables (et fail2ban) propre au conteneur
+  environment:
+    TZ: "{{ toip_timezone }}"
+
+services:
+  # Serveur de téléphonie : seul conteneur joignable depuis l'extérieur de la VM
+  ct-asterisk:
+    <<: *noeud
+    container_name: ct-asterisk
+    hostname: ct-asterisk
+    networks:
+      {{ toip_network_name }}:
+        ipv4_address: {{ hostvars['ct-asterisk']['ansible_host'] }}
+    ports:
+      - "{{ toip_sip_tls_port }}:{{ toip_sip_tls_port }}/tcp"
+      - "{{ toip_rtp_port_start }}-{{ toip_rtp_port_end }}:{{ toip_rtp_port_start }}-{{ toip_rtp_port_end }}/udp"
+{% if toip_sip_udp_enabled | bool %}
+      - "{{ toip_sip_udp_port }}:{{ toip_sip_udp_port }}/udp"     # secours SIP non chiffré
+{% endif %}
+    volumes:
+      - ./ssh:/home/ansible/.ssh:ro
+
+  # Base de données des appels (CDR) : données gardées dans un volume
+  ct-db:
+    <<: *noeud
+    container_name: ct-db
+    hostname: ct-db
+    networks:
+      {{ toip_network_name }}:
+        ipv4_address: {{ hostvars['ct-db']['ansible_host'] }}
+    volumes:
+      - ./ssh:/home/ansible/.ssh:ro
+      - db_data:/var/lib/mysql
+
+  # Stockage des sauvegardes : volume séparé des données sauvegardées
+  ct-backup:
+    <<: *noeud
+    container_name: ct-backup
+    hostname: ct-backup
+    networks:
+      {{ toip_network_name }}:
+        ipv4_address: {{ hostvars['ct-backup']['ansible_host'] }}
+    volumes:
+      - ./ssh:/home/ansible/.ssh:ro
+      - backup_data:/srv/backups
+
+  # Client de test automatique (SIPp)
+  ct-test:
+    <<: *noeud
+    container_name: ct-test
+    hostname: ct-test
+    networks:
+      {{ toip_network_name }}:
+        ipv4_address: {{ hostvars['ct-test']['ansible_host'] }}
+    volumes:
+      - ./ssh:/home/ansible/.ssh:ro
+
+networks:
+  {{ toip_network_name }}:
+    name: {{ toip_network_name }}
+    ipam:
+      config:
+        - subnet: {{ toip_network_subnet }}
+          gateway: {{ toip_network_gateway }}
+
+volumes:
+  db_data:
+  backup_data:

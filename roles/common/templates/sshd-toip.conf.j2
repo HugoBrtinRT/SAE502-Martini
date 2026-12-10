@@ -1,0 +1,12 @@
+# Généré par Ansible (rôle common) - ne pas modifier à la main
+# Connexion uniquement par clé, jamais en root, et seulement pour les comptes listés.
+PermitRootLogin no
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PubkeyAuthentication yes
+AllowUsers {{ (['ansible'] + common_ssh_extra_users) | join(' ') }}
+MaxAuthTries 3
+LoginGraceTime 20
+X11Forwarding no
+AllowAgentForwarding no
+AllowTcpForwarding no

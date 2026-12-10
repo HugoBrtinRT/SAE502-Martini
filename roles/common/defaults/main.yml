@@ -1,0 +1,19 @@
+---
+# Rôle common : socle commun à tous les conteneurs (SSH durci + pare-feu).
+
+# Paquets présents sur tous les conteneurs
+common_packages:
+  - nftables
+  - ca-certificates
+  - tzdata
+
+# Comptes autorisés à se connecter en SSH, en plus du compte « ansible »
+common_ssh_extra_users: []
+
+# Ouvertures du pare-feu propres à chaque groupe (voir inventory/group_vars/*.yml)
+# Format : { proto: tcp|udp, port: "5061" ou "10000-10100",
+#            sources: [liste d'IP] (facultatif, sinon tout le monde), comment: "..." }
+common_firewall_rules: []
+
+# Adresse autorisée à administrer les conteneurs en SSH : VM-manager
+common_admin_source: "{{ toip_network_gateway }}"

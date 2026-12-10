@@ -1,0 +1,29 @@
+#!/usr/sbin/nft -f
+# Pare-feu de {{ inventory_hostname }} - généré par Ansible (rôle common)
+# Politique : tout ce qui n'est pas explicitement autorisé est refusé.
+#
+# On ne remplace que notre table « toip_filter » (et pas tout le ruleset)
+# pour ne pas effacer la table créée par fail2ban.
+table inet toip_filter
+delete table inet toip_filter
+
+table inet toip_filter {
+    chain input {
+        type filter hook input priority filter; policy drop;
+
+        iif "lo" accept
+        ct state established,related accept
+        ct state invalid drop
+        meta l4proto icmp accept
+
+        # Administration par Ansible depuis VM-manager uniquement
+        ip saddr {{ common_admin_source }} tcp dport 22 accept comment "SSH Ansible depuis VM-manager"
+{% for regle in common_firewall_rules %}
+
+        {% if regle.sources | default([]) | length > 0 %}ip saddr { {{ regle.sources | join(', ') }} } {% endif %}{{ regle.proto }} dport {{ regle.port }} accept comment "{{ regle.comment | default('regle ' ~ loop.index) }}"
+{% endfor %}
+
+        # Compteur des paquets refusés (visible avec : nft list ruleset)
+        counter comment "paquets refuses"
+    }
+}

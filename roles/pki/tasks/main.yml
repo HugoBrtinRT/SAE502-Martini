@@ -1,0 +1,92 @@
+---
+# Rôle pki (VM-manager) : CA interne + certificats serveur/client
+# La clé privée de la CA est chiffrée avec une phrase de passe stockée dans Vault.
+
+- name: Installer la bibliothèque Python cryptography sur la VM
+  ansible.builtin.apt:
+    name: python3-cryptography
+    state: present
+  become: true
+
+- name: Créer le dossier de la PKI (lisible par l'administrateur seulement)
+  ansible.builtin.file:
+    path: "{{ toip_pki_dir }}"
+    state: directory
+    mode: "0700"
+
+# --- Autorité de certification -------------------------------------------------
+- name: Générer la clé privée de la CA (chiffrée)
+  community.crypto.openssl_privatekey:
+    path: "{{ toip_pki_dir }}/ca.key"
+    type: RSA
+    size: 4096
+    passphrase: "{{ toip_pki_ca_passphrase }}"
+    cipher: auto
+    mode: "0600"
+
+- name: Générer la demande de certificat de la CA
+  community.crypto.openssl_csr:
+    path: "{{ toip_pki_dir }}/ca.csr"
+    privatekey_path: "{{ toip_pki_dir }}/ca.key"
+    privatekey_passphrase: "{{ toip_pki_ca_passphrase }}"
+    common_name: "{{ pki_ca_common_name }}"
+    use_common_name_for_san: false
+    basic_constraints:
+      - "CA:TRUE"
+    basic_constraints_critical: true
+    key_usage:
+      - keyCertSign
+      - cRLSign
+    key_usage_critical: true
+    mode: "0600"
+
+- name: Auto-signer le certificat de la CA
+  community.crypto.x509_certificate:
+    path: "{{ toip_pki_dir }}/ca.crt"
+    csr_path: "{{ toip_pki_dir }}/ca.csr"
+    privatekey_path: "{{ toip_pki_dir }}/ca.key"
+    privatekey_passphrase: "{{ toip_pki_ca_passphrase }}"
+    provider: selfsigned
+    selfsigned_not_after: "{{ pki_ca_validite }}"
+    mode: "0644"
+
+# --- Certificats signés par la CA ----------------------------------------------
+- name: Générer les clés privées des services
+  community.crypto.openssl_privatekey:
+    path: "{{ toip_pki_dir }}/{{ item.nom }}.key"
+    type: RSA
+    size: 2048
+    mode: "0600"
+  loop: "{{ pki_certificats }}"
+  loop_control:
+    label: "{{ item.nom }}"
+
+- name: Générer les demandes de certificat des services
+  community.crypto.openssl_csr:
+    path: "{{ toip_pki_dir }}/{{ item.nom }}.csr"
+    privatekey_path: "{{ toip_pki_dir }}/{{ item.nom }}.key"
+    common_name: "{{ item.common_name }}"
+    subject_alt_name: "{{ item.subject_alt_name }}"
+    key_usage:
+      - digitalSignature
+      - keyEncipherment
+    extended_key_usage:
+      - "{{ item.usage }}"
+    mode: "0600"
+  loop: "{{ pki_certificats }}"
+  loop_control:
+    label: "{{ item.nom }}"
+
+- name: Signer les certificats des services avec la CA
+  community.crypto.x509_certificate:
+    path: "{{ toip_pki_dir }}/{{ item.nom }}.crt"
+    csr_path: "{{ toip_pki_dir }}/{{ item.nom }}.csr"
+    provider: ownca
+    ownca_path: "{{ toip_pki_dir }}/ca.crt"
+    ownca_privatekey_path: "{{ toip_pki_dir }}/ca.key"
+    ownca_privatekey_passphrase: "{{ toip_pki_ca_passphrase }}"
+    ownca_not_after: "{{ pki_certificat_validite }}"
+    mode: "0644"
+  loop: "{{ pki_certificats }}"
+  loop_control:
+    label: "{{ item.nom }}"

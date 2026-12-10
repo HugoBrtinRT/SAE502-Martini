@@ -1,0 +1,4 @@
+---
+# CT-test n'ouvre aucun port en plus de SSH depuis VM-manager :
+# SIPp ouvre lui-même la connexion TLS vers Asterisk (trafic « établi »).
+common_firewall_rules: []

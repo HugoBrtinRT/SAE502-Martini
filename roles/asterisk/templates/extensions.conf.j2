@@ -1,0 +1,41 @@
+; Généré par Ansible (rôle asterisk) - ne pas modifier à la main
+; Plan de numérotation : ce qui se passe quand on compose un numéro.
+
+[general]
+static=yes
+writeprotect=yes
+clearglobalvars=no
+
+[globals]
+DUREE_SONNERIE={{ asterisk_duree_sonnerie }}
+
+; --- Contexte des postes de l'entreprise ---------------------------------------
+[postes]
+{% for poste in toip_postes %}
+; {{ poste.nom }}
+exten => {{ poste.numero }},1,NoOp(Appel vers {{ poste.numero }} ({{ poste.nom }}))
+ same => n,Dial(PJSIP/{{ poste.numero }},${DUREE_SONNERIE})
+ same => n,Hangup()
+
+{% endfor %}
+; Test d'écho : la voix est renvoyée telle quelle (vérifie le son dans les 2 sens)
+exten => {{ toip_echo_extension }},1,NoOp(Test d'echo)
+ same => n,Answer()
+ same => n,Playback(demo-echotest)
+ same => n,Echo()
+ same => n,Hangup()
+
+; Tout autre numéro : tonalité d'encombrement puis raccroché
+exten => _X.,1,NoOp(Numero inconnu : ${EXTEN})
+ same => n,Congestion(3)
+ same => n,Hangup()
+
+; --- Contexte du compte de test automatique (SIPp sur CT-test) -------------------
+[tests]
+; L'identifiant du test (en-tête X-Toip-Test) est recopié dans le CDR
+; pour retrouver l'appel en base.
+exten => {{ toip_test_extension }},1,NoOp(Appel de test automatique)
+ same => n,Set(CDR(userfield)=${PJSIP_HEADER(read,X-Toip-Test)})
+ same => n,Answer()
+ same => n,Wait(10)
+ same => n,Hangup()

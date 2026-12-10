@@ -1,0 +1,6 @@
+---
+# « restarted » relit aussi la déclaration supervisord (supervisorctl update)
+- name: Redémarrer MariaDB
+  community.general.supervisorctl:
+    name: mariadb
+    state: restarted

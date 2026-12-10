@@ -1,0 +1,18 @@
+---
+# Pare-feu de CT-asterisk : seuls la signalisation SIP chiffrée et la voix
+# sont ouvertes (en plus de SSH depuis VM-manager, ouvert sur tous les conteneurs).
+asterisk_pare_feu_base:
+  - proto: tcp
+    port: "{{ toip_sip_tls_port }}"
+    comment: "SIP chiffre (TLS) depuis les softphones"
+  - proto: udp
+    port: "{{ toip_rtp_port_start }}-{{ toip_rtp_port_end }}"
+    comment: "Voix (RTP)"
+
+# Ouverture de secours, seulement si toip_sip_udp_enabled: true
+asterisk_pare_feu_secours_udp:
+  - proto: udp
+    port: "{{ toip_sip_udp_port }}"
+    comment: "SIP non chiffre (secours)"
+
+common_firewall_rules: "{{ asterisk_pare_feu_base + (asterisk_pare_feu_secours_udp if toip_sip_udp_enabled | bool else []) }}"

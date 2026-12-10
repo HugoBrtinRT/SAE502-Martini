@@ -1,0 +1,11 @@
+---
+galaxy_info:
+  role_name: asterisk
+  author: Hugo Bertin
+  description: Serveur de téléphonie Asterisk (PJSIP en TLS, postes générés depuis une variable, CDR dans MariaDB)
+  license: MIT
+  min_ansible_version: "2.17"
+  platforms:
+    - name: Ubuntu
+      versions: [noble]
+dependencies: []

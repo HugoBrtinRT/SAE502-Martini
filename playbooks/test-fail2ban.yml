@@ -1,0 +1,104 @@
+---
+# ==========================================================================
+#  DÉMONSTRATION DE SÉCURITÉ : fail2ban contre la force brute SIP
+#      ansible-playbook playbooks/test-fail2ban.yml
+#
+#  CT-test tente plusieurs appels avec un MAUVAIS mot de passe.
+#  On vérifie que fail2ban bannit son adresse IP (règle nftables),
+#  puis on lève le bannissement pour remettre le système en état.
+#  Prérequis : site.yml déjà lancé (SIPp et ses fichiers installés sur CT-test).
+# ==========================================================================
+
+- name: Provoquer des échecs d'authentification SIP depuis CT-test
+  hosts: test
+  become: true
+  gather_facts: false
+  vars:
+    f2b_tentatives: 8
+    f2b_dossier: /etc/toip-tests
+  tasks:
+    - name: Écrire un compte de test avec un mauvais mot de passe
+      ansible.builtin.copy:
+        content: |
+          SEQUENTIAL
+          {{ toip_test_account }};mauvais-mot-de-passe
+        dest: "{{ f2b_dossier }}/compte-faux.csv"
+        owner: root
+        group: root
+        mode: "0600"
+
+    - name: Lancer des appels avec le mauvais mot de passe (ils doivent échouer)
+      ansible.builtin.command:
+        argv:
+          - /usr/local/bin/sipp
+          - "{{ hostvars['ct-asterisk']['ansible_host'] }}:{{ toip_sip_tls_port }}"
+          - -t
+          - l1
+          - -i
+          - "{{ ansible_host }}"
+          - -sf
+          - "{{ f2b_dossier }}/appel-test.xml"
+          - -inf
+          - "{{ f2b_dossier }}/compte-faux.csv"
+          - -s
+          - "{{ toip_test_extension }}"
+          - -key
+          - testid
+          - fail2ban
+          - -tls_cert
+          - "{{ f2b_dossier }}/sipp.crt"
+          - -tls_key
+          - "{{ f2b_dossier }}/sipp.key"
+          - -m
+          - "{{ f2b_tentatives }}"
+          - -l
+          - "1"
+          - -recv_timeout
+          - "3000"
+          - -timeout
+          - "40s"
+          - -nostdin
+        chdir: /var/log/toip-tests
+      register: f2b_sipp
+      changed_when: false
+      failed_when: false
+
+- name: Vérifier le bannissement puis le lever (CT-asterisk)
+  hosts: asterisk
+  become: true
+  gather_facts: false
+  vars:
+    f2b_ip_attaquant: "{{ hostvars['ct-test']['ansible_host'] }}"
+  tasks:
+    - name: Attendre que fail2ban bannisse l'adresse de CT-test
+      ansible.builtin.command: fail2ban-client get asterisk banned {{ f2b_ip_attaquant }}
+      register: f2b_banni
+      until: f2b_banni.stdout | trim == '1'
+      retries: 10
+      delay: 2
+      changed_when: false
+
+    - name: Lire l'état de la prison Asterisk
+      ansible.builtin.command: fail2ban-client status asterisk
+      register: f2b_statut
+      changed_when: false
+
+    - name: Lire la règle nftables posée par fail2ban
+      ansible.builtin.command: nft list table inet f2b-table
+      register: f2b_nft
+      changed_when: false
+
+    - name: Afficher la preuve du bannissement
+      ansible.builtin.debug:
+        msg: "{{ f2b_statut.stdout_lines + ['--- nftables ---'] + f2b_nft.stdout_lines }}"
+
+    - name: Lever le bannissement de CT-test
+      ansible.builtin.command: fail2ban-client set asterisk unbanip {{ f2b_ip_attaquant }}
+      register: f2b_debannissement
+      changed_when: f2b_debannissement.stdout | trim == '1'
+
+    - name: Vérifier que CT-test n'est plus banni
+      ansible.builtin.command: fail2ban-client get asterisk banned {{ f2b_ip_attaquant }}
+      register: f2b_etat_final
+      failed_when: f2b_etat_final.stdout | trim != '0'
+      changed_when: false

@@ -1,0 +1,58 @@
+---
+# Rôle common (tous les conteneurs) : paquets de base, SSH durci, pare-feu nftables
+
+# L'image Docker est livrée sans liste de paquets apt (nettoyée pour être plus
+# légère) : il faut la télécharger avant toute installation.
+- name: Chercher la liste des paquets apt
+  ansible.builtin.find:
+    paths: /var/lib/apt/lists
+    patterns: "*_Packages*"
+  register: common_listes_apt
+
+- name: Télécharger la liste des paquets si elle est absente
+  ansible.builtin.apt:
+    update_cache: true
+  when: common_listes_apt.matched == 0
+
+- name: Installer les paquets de base
+  ansible.builtin.apt:
+    name: "{{ common_packages }}"
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+# Heure locale correcte dans les journaux et dans les CDR (date des appels)
+- name: Régler le fuseau horaire du conteneur
+  ansible.builtin.file:
+    src: "/usr/share/zoneinfo/{{ toip_timezone }}"
+    dest: /etc/localtime
+    state: link
+    force: true
+
+- name: Enregistrer le nom du fuseau horaire
+  ansible.builtin.copy:
+    content: "{{ toip_timezone }}\n"
+    dest: /etc/timezone
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Durcir la configuration SSH (clé uniquement, comptes autorisés)
+  ansible.builtin.template:
+    src: sshd-toip.conf.j2
+    dest: /etc/ssh/sshd_config.d/10-toip.conf
+    owner: root
+    group: root
+    mode: "0644"
+    validate: /usr/sbin/sshd -t -f %s
+  notify: Recharger sshd
+
+- name: Écrire les règles du pare-feu nftables
+  ansible.builtin.template:
+    src: nftables.conf.j2
+    dest: /etc/nftables.conf
+    owner: root
+    group: root
+    mode: "0644"
+    validate: /usr/sbin/nft -c -f %s
+  notify: Appliquer le pare-feu

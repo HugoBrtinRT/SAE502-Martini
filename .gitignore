@@ -1,0 +1,23 @@
+# Secrets : jamais dans Git
+# (les mots de passe, clés et certificats sont rangés dans ~/.toip, hors du dépôt ;
+#  seul inventory/group_vars/all/vault.yml est versionné, et il est chiffré)
+.vault_pass*
+vault_pass*
+*.key
+*.pem
+*.csr
+secrets/
+credentials/
+
+# Ansible / Python
+*.retry
+__pycache__/
+.venv/
+venv/
+
+# Documentation générée par Sphinx
+docs/_build/
+
+# Divers
+.DS_Store
+*.swp

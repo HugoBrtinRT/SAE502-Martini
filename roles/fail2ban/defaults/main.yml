@@ -1,0 +1,20 @@
+---
+# Rôle fail2ban (CT-asterisk) : bannit les IP qui échouent trop souvent
+# à s'authentifier en SIP (attaque par force brute sur les mots de passe).
+
+fail2ban_packages:
+  - fail2ban
+  - python3-pyinotify   # surveillance des journaux sans scrutation périodique
+
+# Nombre d'échecs tolérés pendant « findtime » avant bannissement
+fail2ban_maxretry: 5
+fail2ban_findtime: 10m
+fail2ban_bantime: 1h
+
+# Adresses jamais bannies : la machine elle-même et VM-manager (administration)
+fail2ban_ignoreip:
+  - 127.0.0.1/8
+  - "{{ toip_network_gateway }}"
+
+# Journal de sécurité d'Asterisk (défini dans logger.conf)
+fail2ban_asterisk_log: /var/log/asterisk/security.log

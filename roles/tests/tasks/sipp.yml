@@ -1,0 +1,69 @@
+---
+# Installation de SIPp, compilé depuis les sources officielles avec OpenSSL.
+# La compilation n'a lieu que si SIPp manque ou n'est pas dans la bonne version.
+
+- name: Installer les outils de compilation de SIPp
+  ansible.builtin.apt:
+    name: "{{ tests_paquets_compilation }}"
+    state: present
+    install_recommends: false
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Lire la version de SIPp installée
+  ansible.builtin.command: /usr/local/bin/sipp -v
+  register: tests_sipp_installe
+  changed_when: false
+  check_mode: false   # lecture seule : exécuté même en mode --check
+  failed_when: false
+
+- name: Compiler et installer SIPp {{ tests_sipp_version }}
+  when: tests_sipp_version not in (tests_sipp_installe.stdout | default(''))
+  block:
+    - name: Créer le cache de téléchargement sur VM-manager
+      ansible.builtin.file:
+        path: "{{ toip_local_dir }}/cache"
+        state: directory
+        mode: "0700"
+      delegate_to: localhost
+      become: false
+      run_once: true
+
+    - name: Télécharger les sources de SIPp (somme SHA-256 vérifiée)
+      ansible.builtin.get_url:
+        url: "{{ tests_sipp_url }}"
+        dest: "{{ toip_local_dir }}/cache/sipp-{{ tests_sipp_version }}.tar.gz"
+        checksum: "sha256:{{ tests_sipp_sha256 }}"
+        mode: "0644"
+      delegate_to: localhost
+      become: false
+      run_once: true
+
+    - name: Décompresser les sources dans CT-test
+      ansible.builtin.unarchive:
+        src: "{{ toip_local_dir }}/cache/sipp-{{ tests_sipp_version }}.tar.gz"
+        dest: "{{ tests_sipp_sources }}"
+        owner: root
+        group: root
+        creates: "{{ tests_sipp_sources }}/sipp-{{ tests_sipp_version }}/CMakeLists.txt"
+
+    - name: Préparer la compilation (TLS avec OpenSSL)
+      ansible.builtin.command:
+        cmd: cmake . -DUSE_SSL=1 -DUSE_PCAP=0 -DUSE_SCTP=0 -DUSE_GSL=0
+        chdir: "{{ tests_sipp_sources }}/sipp-{{ tests_sipp_version }}"
+        creates: "{{ tests_sipp_sources }}/sipp-{{ tests_sipp_version }}/CMakeCache.txt"
+
+    - name: Compiler SIPp
+      ansible.builtin.command:
+        cmd: "make -j{{ ansible_facts['processor_vcpus'] | default(2) }}"
+        chdir: "{{ tests_sipp_sources }}/sipp-{{ tests_sipp_version }}"
+        creates: "{{ tests_sipp_sources }}/sipp-{{ tests_sipp_version }}/sipp"
+
+    - name: Installer le programme SIPp
+      ansible.builtin.copy:
+        src: "{{ tests_sipp_sources }}/sipp-{{ tests_sipp_version }}/sipp"
+        dest: /usr/local/bin/sipp
+        remote_src: true
+        owner: root
+        group: root
+        mode: "0755"

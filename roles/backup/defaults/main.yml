@@ -1,0 +1,27 @@
+---
+# Rôle backup : sauvegardes de CT-asterisk (configuration) et CT-db (base des
+# appels), envoyées chaque nuit vers CT-backup par rsync sur SSH.
+
+# Serveur de sauvegarde et compte qui reçoit les archives
+backup_serveur: "{{ groups['backup'][0] }}"
+backup_serveur_ip: "{{ hostvars[backup_serveur]['ansible_host'] }}"
+backup_compte: toipbackup
+backup_dossier_serveur: /srv/backups
+
+# Durée de conservation sur CT-backup (jours)
+backup_retention_jours: 7
+
+# Heure de la sauvegarde automatique (cron)
+backup_heure: "2"
+backup_minute: "30"
+
+# Côté sources : dossier temporaire et clé SSH dédiée
+backup_dossier_local: /var/backups/toip
+backup_cle: /root/.ssh/toip_backup
+
+# Fichiers sauvegardés sur CT-asterisk (chemins relatifs à /)
+backup_fichiers_asterisk:
+  - etc/asterisk
+  - etc/odbc.ini
+  - etc/odbcinst.ini
+  - etc/fail2ban/jail.local

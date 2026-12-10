@@ -1,0 +1,11 @@
+---
+galaxy_info:
+  role_name: backup
+  author: Hugo Bertin
+  description: Sauvegardes quotidiennes (configuration Asterisk, base des appels) vers CT-backup par rsync sur SSH
+  license: MIT
+  min_ansible_version: "2.17"
+  platforms:
+    - name: Ubuntu
+      versions: [noble]
+dependencies: []

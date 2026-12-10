@@ -1,0 +1,22 @@
+---
+# ==========================================================================
+#  LISTE DES POSTES TÉLÉPHONIQUES DE L'ENTREPRISE
+#
+#  Ajouter un salarié    : ajouter un bloc « - numero / nom »
+#  Supprimer un salarié  : retirer son bloc
+#  Puis appliquer (sans couper les appels en cours) :
+#      ansible-playbook playbooks/poste.yml
+#
+#  numero : 4 chiffres (1000 à 9999), unique
+#  nom    : nom affiché sur le téléphone de la personne appelée
+#
+#  Le mot de passe SIP de chaque poste est généré automatiquement dans
+#  ~/.toip/postes/poste_<numero> sur VM-manager (hors du dépôt Git).
+# ==========================================================================
+toip_postes:
+  - numero: "1001"
+    nom: "Accueil"
+  - numero: "1002"
+    nom: "Direction"
+  - numero: "1003"
+    nom: "Comptabilite"

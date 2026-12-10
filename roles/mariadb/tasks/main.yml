@@ -1,0 +1,152 @@
+---
+# Rôle mariadb (CT-db) : installation, configuration, base « toip », table cdr
+# et comptes à privilèges minimaux.
+
+# --- Installation ----------------------------------------------------------------
+- name: Créer le groupe mysql avec un GID fixe
+  ansible.builtin.group:
+    name: mysql
+    gid: "{{ mariadb_uid }}"
+    system: true
+
+- name: Créer l'utilisateur mysql avec un UID fixe
+  ansible.builtin.user:
+    name: mysql
+    uid: "{{ mariadb_uid }}"
+    group: mysql
+    system: true
+    home: /nonexistent
+    create_home: false
+    shell: /usr/sbin/nologin
+
+- name: Installer MariaDB
+  ansible.builtin.apt:
+    name: "{{ mariadb_packages }}"
+    state: present
+    install_recommends: false
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Donner le dossier des données à l'utilisateur mysql
+  ansible.builtin.file:
+    path: /var/lib/mysql
+    state: directory
+    owner: mysql
+    group: mysql
+    mode: "0755"
+
+- name: Créer le dossier du socket MariaDB
+  ansible.builtin.file:
+    path: /run/mysqld
+    state: directory
+    owner: mysql
+    group: mysql
+    mode: "0755"
+
+# --- Configuration et service ------------------------------------------------------
+- name: Configurer MariaDB (écoute réseau, encodage)
+  ansible.builtin.template:
+    src: 60-toip.cnf.j2
+    dest: /etc/mysql/mariadb.conf.d/60-toip.cnf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Redémarrer MariaDB
+
+- name: Déclarer MariaDB auprès de supervisord
+  ansible.builtin.copy:
+    src: mariadb-supervisor.conf
+    dest: /etc/supervisor/conf.d/mariadb.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Redémarrer MariaDB
+
+- name: Ajouter MariaDB à supervisord
+  community.general.supervisorctl:
+    name: mariadb
+    state: present
+
+- name: S'assurer que MariaDB tourne
+  community.general.supervisorctl:
+    name: mariadb
+    state: started
+
+- name: Appliquer tout de suite une configuration modifiée
+  ansible.builtin.meta: flush_handlers
+
+- name: Attendre que MariaDB accepte les connexions
+  ansible.builtin.wait_for:
+    path: "{{ mariadb_socket }}"
+    timeout: 60
+
+# --- Base de données ---------------------------------------------------------
+- name: Supprimer les comptes anonymes éventuels
+  ansible.mariadb.mariadb_user:
+    name: ""
+    host_all: true
+    state: absent
+    login_unix_socket: "{{ mariadb_socket }}"
+
+- name: Supprimer la base de test éventuelle
+  ansible.mariadb.mariadb_db:
+    name: test
+    state: absent
+    login_unix_socket: "{{ mariadb_socket }}"
+
+- name: Créer la base des appels
+  ansible.mariadb.mariadb_db:
+    name: "{{ toip_db_name }}"
+    encoding: utf8mb4
+    collation: utf8mb4_general_ci
+    state: present
+    login_unix_socket: "{{ mariadb_socket }}"
+
+- name: Copier le schéma de la table cdr
+  ansible.builtin.copy:
+    src: cdr.sql
+    dest: /root/toip-cdr.sql
+    owner: root
+    group: root
+    mode: "0600"
+
+- name: Vérifier si la table cdr existe déjà
+  ansible.mariadb.mariadb_query:
+    login_unix_socket: "{{ mariadb_socket }}"
+    login_db: information_schema
+    query: >-
+      SELECT COUNT(*) AS nb FROM tables
+      WHERE table_schema = %(base)s AND table_name = 'cdr'
+    named_args:
+      base: "{{ toip_db_name }}"
+  register: mariadb_table_cdr
+  changed_when: false
+  check_mode: false   # lecture seule : exécuté même en mode --check
+
+- name: Créer la table cdr si elle n'existe pas
+  ansible.mariadb.mariadb_db:
+    name: "{{ toip_db_name }}"
+    state: import
+    target: /root/toip-cdr.sql
+    login_unix_socket: "{{ mariadb_socket }}"
+  when: mariadb_table_cdr.query_result[0][0]['nb'] | int == 0
+
+# --- Comptes (moindre privilège) ---------------------------------------------
+- name: Créer le compte d'Asterisk (ajout et lecture des CDR, depuis CT-asterisk seulement)
+  ansible.mariadb.mariadb_user:
+    name: "{{ mariadb_asterisk_user }}"
+    host: "{{ mariadb_asterisk_host }}"
+    password: "{{ toip_db_asterisk_password }}"
+    priv: "{{ mariadb_asterisk_privileges }}"
+    state: present
+    login_unix_socket: "{{ mariadb_socket }}"
+  no_log: true
+
+- name: Créer le compte de sauvegarde (lecture seule, sans mot de passe)
+  ansible.mariadb.mariadb_user:
+    name: "{{ mariadb_backup_user }}"
+    host: localhost
+    plugin: unix_socket
+    priv: "{{ mariadb_backup_privileges }}"
+    state: present
+    login_unix_socket: "{{ mariadb_socket }}"

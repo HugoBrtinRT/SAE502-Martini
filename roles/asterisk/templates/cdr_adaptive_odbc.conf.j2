@@ -1,0 +1,7 @@
+; Généré par Ansible (rôle asterisk) - ne pas modifier à la main
+; Les champs CDR d'Asterisk sont écrits dans les colonnes de même nom de la
+; table « cdr ». L'heure de début d'appel (start) va dans la colonne calldate.
+[toip]
+connection=toip
+table=cdr
+alias start => calldate

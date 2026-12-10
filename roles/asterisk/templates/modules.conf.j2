@@ -1,0 +1,8 @@
+; Généré par Ansible (rôle asterisk) - ne pas modifier à la main
+; Tous les modules sont chargés sauf ceux listés en « noload ».
+[modules]
+autoload=yes
+
+{% for module in asterisk_modules_desactives %}
+noload => {{ module }}
+{% endfor %}

@@ -1,0 +1,25 @@
+---
+# Rôle asterisk (CT-asterisk)
+#   installation.yml  : paquets, dossiers, certificats TLS
+#   configuration.yml : fichiers généraux (transport TLS, ODBC, CDR, journaux...)
+#   postes.yml        : comptes SIP et plan de numérotation (aussi utilisé par poste.yml)
+#   service.yml       : lancement par supervisord
+#   verification.yml  : contrôles après déploiement
+
+- name: Installer Asterisk
+  ansible.builtin.import_tasks: installation.yml
+
+- name: Configurer Asterisk
+  ansible.builtin.import_tasks: configuration.yml
+
+- name: Générer les postes
+  ansible.builtin.import_tasks: postes.yml
+
+- name: Lancer Asterisk
+  ansible.builtin.import_tasks: service.yml
+
+- name: Appliquer maintenant les changements de configuration
+  ansible.builtin.meta: flush_handlers
+
+- name: Vérifier Asterisk
+  ansible.builtin.import_tasks: verification.yml

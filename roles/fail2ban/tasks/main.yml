@@ -1,0 +1,69 @@
+---
+# Rôle fail2ban (CT-asterisk)
+
+- name: Installer fail2ban
+  ansible.builtin.apt:
+    name: "{{ fail2ban_packages }}"
+    state: present
+    install_recommends: false
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Configurer la prison (jail) Asterisk
+  ansible.builtin.template:
+    src: jail.local.j2
+    dest: /etc/fail2ban/jail.local
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Redémarrer fail2ban
+
+- name: Créer le dossier du socket de fail2ban
+  ansible.builtin.file:
+    path: /run/fail2ban
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+# fail2ban refuse de démarrer si le journal surveillé n'existe pas encore
+- name: S'assurer que le journal de sécurité d'Asterisk existe
+  ansible.builtin.file:
+    path: "{{ fail2ban_asterisk_log }}"
+    state: touch
+    owner: asterisk
+    group: asterisk
+    mode: "0644"         # mêmes droits que les journaux créés par Asterisk
+    access_time: preserve
+    modification_time: preserve
+
+- name: Déclarer fail2ban auprès de supervisord
+  ansible.builtin.copy:
+    src: fail2ban-supervisor.conf
+    dest: /etc/supervisor/conf.d/fail2ban.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Redémarrer fail2ban
+
+- name: Ajouter fail2ban à supervisord
+  community.general.supervisorctl:
+    name: fail2ban
+    state: present
+
+- name: S'assurer que fail2ban tourne
+  community.general.supervisorctl:
+    name: fail2ban
+    state: started
+
+- name: Appliquer maintenant une configuration modifiée
+  ansible.builtin.meta: flush_handlers
+
+- name: Vérifier que la prison Asterisk est active
+  ansible.builtin.command: fail2ban-client status asterisk
+  register: fail2ban_etat
+  until: fail2ban_etat.rc == 0
+  retries: 10
+  delay: 2
+  changed_when: false
+  check_mode: false   # lecture seule : exécuté même en mode --check

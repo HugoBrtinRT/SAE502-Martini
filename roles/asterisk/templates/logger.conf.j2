@@ -1,0 +1,9 @@
+; Généré par Ansible (rôle asterisk) - ne pas modifier à la main
+[general]
+dateformat=%F %T
+
+[logfiles]
+; Journal principal (déroulement des appels inclus)
+messages.log => notice,warning,error,verbose
+; Événements de sécurité (échecs d'authentification...) : lu par fail2ban
+security.log => security

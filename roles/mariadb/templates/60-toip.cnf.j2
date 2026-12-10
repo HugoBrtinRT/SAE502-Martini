@@ -1,0 +1,8 @@
+# Généré par Ansible (rôle mariadb) - ne pas modifier à la main
+[mariadbd]
+# Écoute sur le réseau Docker : l'accès est limité à CT-asterisk par le
+# pare-feu du conteneur et par l'hôte autorisé du compte SQL « asterisk ».
+bind-address = {{ mariadb_bind_address }}
+skip-name-resolve
+character-set-server = utf8mb4
+collation-server = utf8mb4_general_ci

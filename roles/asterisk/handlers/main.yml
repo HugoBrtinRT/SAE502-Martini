@@ -1,0 +1,17 @@
+---
+# L'ordre compte : le rechargement passe avant un éventuel redémarrage.
+
+# Rechargement à chaud : relit la configuration sans couper les appels en cours
+- name: Recharger Asterisk
+  ansible.builtin.command: asterisk -rx "core reload"
+  register: asterisk_rechargement
+  until: asterisk_rechargement.rc == 0
+  retries: 10
+  delay: 2
+  changed_when: true
+
+# Redémarrage complet : nécessaire pour les modules, le transport TLS et les certificats
+- name: Redémarrer Asterisk
+  community.general.supervisorctl:
+    name: asterisk
+    state: restarted

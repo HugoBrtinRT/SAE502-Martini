@@ -1,0 +1,35 @@
+; Généré par Ansible (rôle asterisk) - ne pas modifier à la main
+; Transport SIP. Les postes sont dans pjsip_postes.conf (généré à part).
+
+[global]
+type=global
+user_agent=ToIP-PME
+
+; --- Signalisation SIP chiffrée (TLS) ------------------------------------------
+[transport-tls]
+type=transport
+protocol=tls
+bind=0.0.0.0:{{ toip_sip_tls_port }}
+cert_file=/etc/asterisk/keys/asterisk.crt
+priv_key_file=/etc/asterisk/keys/asterisk.key
+ca_list_file=/etc/asterisk/keys/ca.crt
+method={{ asterisk_tls_method }}
+verify_client=no
+; Asterisk est dans un conteneur derrière la VM : pour les clients situés hors
+; du réseau Docker, il annonce l'adresse de la VM au lieu de la sienne.
+local_net={{ toip_network_subnet }}
+external_signaling_address={{ toip_external_ip }}
+external_media_address={{ toip_external_ip }}
+{% if toip_sip_udp_enabled | bool %}
+
+; --- Secours : SIP non chiffré en UDP (toip_sip_udp_enabled: true) ---------------
+[transport-udp]
+type=transport
+protocol=udp
+bind=0.0.0.0:{{ toip_sip_udp_port }}
+local_net={{ toip_network_subnet }}
+external_signaling_address={{ toip_external_ip }}
+external_media_address={{ toip_external_ip }}
+{% endif %}
+
+#include pjsip_postes.conf

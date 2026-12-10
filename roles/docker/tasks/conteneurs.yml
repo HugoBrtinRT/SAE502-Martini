@@ -1,0 +1,76 @@
+---
+- name: Créer le dossier du projet Docker Compose
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop:
+    - "{{ docker_project_dir }}"
+    - "{{ docker_project_dir }}/build"
+    - "{{ docker_project_dir }}/ssh"
+
+# --- Clé SSH d'Ansible (VM-manager -> conteneurs) ---------------------------
+# Rangée dans ~/.toip, donc hors du dépôt Git.
+- name: Créer le dossier local des clés SSH
+  ansible.builtin.file:
+    path: "{{ toip_ssh_key | dirname }}"
+    state: directory
+    mode: "0700"
+  become: false
+
+- name: Générer la paire de clés SSH utilisée par Ansible
+  community.crypto.openssh_keypair:
+    path: "{{ toip_ssh_key }}"
+    type: ed25519
+    comment: "ansible@vm-manager"
+  become: false
+
+- name: Autoriser cette clé dans les conteneurs (fichier monté en lecture seule)
+  ansible.builtin.copy:
+    src: "{{ toip_ssh_key }}.pub"
+    dest: "{{ docker_project_dir }}/ssh/authorized_keys"
+    owner: root
+    group: root
+    mode: "0644"
+
+# --- Image commune des nœuds -------------------------------------------------
+- name: Copier le contexte de construction de l'image
+  ansible.builtin.copy:
+    src: node/
+    dest: "{{ docker_project_dir }}/build/node/"
+    owner: root
+    group: root
+    mode: "0644"
+  register: docker_contexte_image
+
+- name: Construire l'image des nœuds (seulement si elle manque ou a changé)
+  community.docker.docker_image_build:
+    name: "{{ docker_node_image }}"
+    tag: "{{ docker_node_image_tag }}"
+    path: "{{ docker_project_dir }}/build/node"
+    rebuild: "{{ 'always' if docker_contexte_image is changed else 'never' }}"
+
+# --- Conteneurs ----------------------------------------------------------------
+- name: Générer le fichier docker-compose.yml
+  ansible.builtin.template:
+    src: docker-compose.yml.j2
+    dest: "{{ docker_project_dir }}/docker-compose.yml"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Démarrer les conteneurs avec Docker Compose
+  community.docker.docker_compose_v2:
+    project_src: "{{ docker_project_dir }}"
+    state: present
+    remove_orphans: true
+
+- name: Attendre que SSH réponde dans chaque conteneur
+  ansible.builtin.wait_for:
+    host: "{{ hostvars[item]['ansible_host'] }}"
+    port: 22
+    search_regex: OpenSSH
+    timeout: 60
+  loop: "{{ groups['conteneurs'] }}"

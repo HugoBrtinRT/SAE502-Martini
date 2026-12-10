@@ -1,0 +1,5 @@
+---
+- name: Redémarrer fail2ban
+  community.general.supervisorctl:
+    name: fail2ban
+    state: restarted

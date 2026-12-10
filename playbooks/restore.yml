@@ -1,0 +1,87 @@
+---
+# ==========================================================================
+#  RESTAURATION DE LA BASE DES APPELS depuis la dernière sauvegarde
+#      ansible-playbook playbooks/restore.yml
+#
+#  La sauvegarde la plus récente de CT-db est copiée depuis CT-backup
+#  (via VM-manager) puis réimportée dans MariaDB.
+# ==========================================================================
+
+- name: Récupérer la dernière sauvegarde de la base sur CT-backup
+  hosts: backup
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Chercher les sauvegardes de la base
+      ansible.builtin.find:
+        paths: /srv/backups/ct-db
+        patterns: "*.sql.gz"
+      register: restauration_archives
+
+    - name: Vérifier qu'au moins une sauvegarde existe
+      ansible.builtin.assert:
+        that:
+          - restauration_archives.files | length > 0
+        fail_msg: "Aucune sauvegarde de la base sur CT-backup : lancer d'abord playbooks/backup.yml"
+        quiet: true
+
+    - name: Retenir la sauvegarde la plus récente
+      ansible.builtin.set_fact:
+        restauration_archive: "{{ (restauration_archives.files | sort(attribute='mtime') | last).path }}"
+
+    - name: Copier la sauvegarde sur VM-manager
+      ansible.builtin.fetch:
+        src: "{{ restauration_archive }}"
+        dest: "{{ toip_local_dir }}/restauration/"
+        flat: true
+
+- name: Réimporter la sauvegarde dans MariaDB (CT-db)
+  hosts: db
+  become: true
+  gather_facts: false
+  vars:
+    restauration_archive: "{{ hostvars[groups['backup'][0]]['restauration_archive'] }}"
+    restauration_fichier: "/root/{{ restauration_archive | basename }}"
+  tasks:
+    - name: Compter les appels avant restauration
+      ansible.mariadb.mariadb_query:
+        login_unix_socket: /run/mysqld/mysqld.sock
+        login_db: "{{ toip_db_name }}"
+        query: SELECT COUNT(*) AS nb FROM cdr
+      register: restauration_avant
+      changed_when: false
+
+    - name: Copier la sauvegarde sur CT-db
+      ansible.builtin.copy:
+        src: "{{ toip_local_dir }}/restauration/{{ restauration_archive | basename }}"
+        dest: "{{ restauration_fichier }}"
+        owner: root
+        group: root
+        mode: "0600"
+
+    - name: Réimporter la base des appels
+      ansible.mariadb.mariadb_db:
+        name: "{{ toip_db_name }}"
+        state: import
+        target: "{{ restauration_fichier }}"
+        login_unix_socket: /run/mysqld/mysqld.sock
+
+    - name: Supprimer la copie temporaire
+      ansible.builtin.file:
+        path: "{{ restauration_fichier }}"
+        state: absent
+
+    - name: Compter les appels après restauration
+      ansible.mariadb.mariadb_query:
+        login_unix_socket: /run/mysqld/mysqld.sock
+        login_db: "{{ toip_db_name }}"
+        query: SELECT COUNT(*) AS nb FROM cdr
+      register: restauration_apres
+      changed_when: false
+
+    - name: Afficher le résultat
+      ansible.builtin.debug:
+        msg:
+          - "Sauvegarde restaurée : {{ restauration_archive | basename }}"
+          - "Appels en base avant : {{ restauration_avant.query_result[0][0]['nb'] }}"
+          - "Appels en base après : {{ restauration_apres.query_result[0][0]['nb'] }}"

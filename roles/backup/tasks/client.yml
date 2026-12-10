@@ -1,0 +1,74 @@
+---
+# CT-asterisk et CT-db : création des archives et envoi vers CT-backup
+
+- name: Installer cron et rsync
+  ansible.builtin.import_tasks: cron.yml
+
+- name: Créer le dossier temporaire des archives
+  ansible.builtin.file:
+    path: "{{ backup_dossier_local }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+
+- name: Créer le dossier SSH de root
+  ansible.builtin.file:
+    path: /root/.ssh
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+
+- name: Générer la clé SSH dédiée aux sauvegardes
+  community.crypto.openssh_keypair:
+    path: "{{ backup_cle }}"
+    type: ed25519
+    comment: "sauvegarde@{{ inventory_hostname }}"
+  register: backup_paire_cles
+
+# Clé restreinte côté CT-backup : uniquement depuis l'IP de la source, uniquement
+# rsync en écriture (rrsync -wo), dans le dossier de cette source, sans suppression.
+- name: Autoriser la clé sur CT-backup avec des restrictions
+  ansible.posix.authorized_key:
+    user: "{{ backup_compte }}"
+    key: "{{ backup_paire_cles.public_key }}"
+    key_options: >-
+      restrict,from="{{ ansible_host }}",command="/usr/bin/rrsync -wo -no-del {{ backup_dossier_serveur }}/{{ inventory_hostname }}"
+    comment: "sauvegarde@{{ inventory_hostname }}"
+    state: present
+  delegate_to: "{{ backup_serveur }}"
+  throttle: 1    # un seul hôte à la fois écrit dans authorized_keys
+
+- name: Lire la clé d'hôte SSH de CT-backup
+  ansible.builtin.command: ssh-keyscan -t ed25519 {{ backup_serveur_ip }}
+  register: backup_cle_hote
+  until: backup_cle_hote.stdout | length > 0
+  retries: 5
+  delay: 2
+  changed_when: false
+  check_mode: false   # lecture seule : exécuté même en mode --check
+
+- name: Mémoriser la clé d'hôte de CT-backup (connexion SSH vérifiée)
+  ansible.builtin.known_hosts:
+    path: /root/.ssh/known_hosts
+    name: "{{ backup_serveur_ip }}"
+    key: "{{ backup_cle_hote.stdout }}"
+    state: present
+
+- name: Installer le script de sauvegarde
+  ansible.builtin.template:
+    src: toip-backup.sh.j2
+    dest: /usr/local/sbin/toip-backup
+    owner: root
+    group: root
+    mode: "0750"
+
+- name: Planifier la sauvegarde quotidienne
+  ansible.builtin.cron:
+    name: "Sauvegarde ToIP vers CT-backup"
+    cron_file: toip-backup
+    user: root
+    hour: "{{ backup_heure }}"
+    minute: "{{ backup_minute }}"
+    job: "/usr/local/sbin/toip-backup >> /var/log/toip-backup.log 2>&1"

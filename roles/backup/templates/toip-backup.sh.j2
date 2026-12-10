@@ -1,0 +1,31 @@
+#!/bin/bash
+# Sauvegarde de {{ inventory_hostname }} vers CT-backup
+# Généré par Ansible (rôle backup) - ne pas modifier à la main.
+# Lancé chaque nuit par cron (/etc/cron.d/toip-backup) ou à la demande par
+# playbooks/backup.yml. S'arrête à la première erreur (set -e).
+set -euo pipefail
+umask 077
+
+HORODATAGE="$(date +%Y%m%d-%H%M%S)"
+mkdir -p "{{ backup_dossier_local }}"
+
+{% if inventory_hostname in groups['db'] %}
+# Export de la base des appels : cohérent sans bloquer les écritures
+# (--single-transaction), réalisé par le compte MariaDB « backup » en lecture
+# seule, authentifié par le système (runuser), donc sans mot de passe.
+ARCHIVE="{{ backup_dossier_local }}/{{ inventory_hostname }}_base-{{ toip_db_name }}_${HORODATAGE}.sql.gz"
+runuser -u backup -- mariadb-dump --single-transaction --no-tablespaces \
+    --databases {{ toip_db_name }} | gzip -9 > "$ARCHIVE"
+{% else %}
+# Archive de la configuration d'Asterisk
+ARCHIVE="{{ backup_dossier_local }}/{{ inventory_hostname }}_config_${HORODATAGE}.tar.gz"
+tar -czf "$ARCHIVE" -C / {{ backup_fichiers_asterisk | join(' ') }}
+{% endif %}
+
+# Envoi vers CT-backup avec la clé dédiée (dépôt uniquement)
+rsync -a -e "ssh -i {{ backup_cle }} -o BatchMode=yes" \
+    "$ARCHIVE" "{{ backup_compte }}@{{ backup_serveur_ip }}:"
+
+# Purge locale : l'archive n'est conservée que sur CT-backup
+rm -f "$ARCHIVE"
+echo "$(date '+%F %T') sauvegarde envoyée vers CT-backup : $(basename "$ARCHIVE")"

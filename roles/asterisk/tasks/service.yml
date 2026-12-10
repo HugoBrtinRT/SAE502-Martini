@@ -1,0 +1,19 @@
+---
+- name: Déclarer Asterisk auprès de supervisord
+  ansible.builtin.copy:
+    src: asterisk-supervisor.conf
+    dest: /etc/supervisor/conf.d/asterisk.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Redémarrer Asterisk
+
+- name: Ajouter Asterisk à supervisord
+  community.general.supervisorctl:
+    name: asterisk
+    state: present
+
+- name: S'assurer qu'Asterisk tourne
+  community.general.supervisorctl:
+    name: asterisk
+    state: started
