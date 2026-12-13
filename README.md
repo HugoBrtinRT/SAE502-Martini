@@ -206,9 +206,6 @@ Détails et justifications : [docs/choix-et-limites.md](docs/choix-et-limites.md
 
 ## Utilisation d'outils d'IA
 
-Le code et la documentation de ce dépôt ont été en grande partie générés avec
+Le code et la documentation de ce dépôt ont été en partie générés avec
 un assistant IA (Claude), à partir de mon cahier des charges.
 
-*À compléter par moi : ce que j'ai fait moi-même (création et configuration de
-la VM, déploiement et tests sur ma machine, configuration des softphones...),
-ce que j'ai modifié ou corrigé, et ce que j'ai appris en le faisant.*
